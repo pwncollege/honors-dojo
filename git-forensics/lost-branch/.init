@@ -1,0 +1,50 @@
+#!/bin/bash
+# Setup for "The Lost Branch". Runs as root when the challenge starts.
+# Builds /challenge/repo, where the flag was committed on a branch called
+# "secret-feature" that was then force-deleted. No branch or tag points to
+# that commit anymore, so `git log --all` will not show it, but the reflog will.
+set -e
+
+FLAG_FILE="${FLAG_FILE:-/flag}"
+REPO="${REPO:-/challenge/repo}"
+FLAG="$(cat "$FLAG_FILE")"
+
+rm -rf "$REPO"
+mkdir -p "$REPO"
+cd "$REPO"
+git init -q -b main
+export GIT_AUTHOR_NAME="Jordan Lee" GIT_AUTHOR_EMAIL="jordan@sparky-games.example"
+export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
+
+cat > game.py <<'EOF'
+import random
+
+def roll():
+    return random.randint(1, 6)
+
+if __name__ == "__main__":
+    print("You rolled a", roll())
+EOF
+git add -A && git commit -q -m "Dice game: first version"
+
+sed -i 's/randint(1, 6)/randint(1, 20)/' game.py
+git add -A && git commit -q -m "Use a d20 instead"
+
+# Work on a secret feature on its own branch...
+git switch -q -c secret-feature
+cat > cheat_codes.txt <<EOF
+Developer cheat codes (remove before release!)
+UNLOCK_ALL_LEVELS = $FLAG
+EOF
+git add -A && git commit -q -m "Add developer cheat codes"
+echo "GOD_MODE = uuddlrlrba" >> cheat_codes.txt
+git add -A && git commit -q -m "Add god mode"
+
+# ...then abandon it and force-delete the branch.
+git switch -q main
+git branch -q -D secret-feature
+
+echo "# Sparky Dice" > README.md
+git add -A && git commit -q -m "Add README"
+
+chown -R hacker:hacker "$REPO"

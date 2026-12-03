@@ -1,0 +1,72 @@
+import os
+import pwd
+import subprocess
+import sys
+
+REPO = "/home/hacker/my-first-repo"
+WANTED_FILE = "hello.txt"
+WANTED_AUTHOR = "Linus Torvalds"
+
+GREEN, RED, CYAN, RESET = "\033[92m", "\033[91m", "\033[96m", "\033[0m"
+
+
+def fail(msg):
+    print(f"{RED}[-] {msg}{RESET}")
+    sys.exit(1)
+
+
+def git_as_hacker(*args):
+    user = pwd.getpwnam("hacker")
+
+    def demote():
+        os.setgroups([])
+        os.setresgid(user.pw_gid, user.pw_gid, user.pw_gid)
+        os.setresuid(user.pw_uid, user.pw_uid, user.pw_uid)
+
+    env = {
+        "HOME": user.pw_dir,
+        "PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+        "GIT_TERMINAL_PROMPT": "0",
+        "GIT_PAGER": "cat",
+    }
+    proc = subprocess.run(
+        ["git", "-C", REPO, "--no-pager", *args],
+        preexec_fn=demote,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    return proc.returncode, proc.stdout.strip()
+
+
+print(f"{CYAN}[*] Checking {REPO} ...{RESET}")
+
+if not os.path.isdir(REPO):
+    fail(f"{REPO} does not exist. Create it with mkdir, then run `git init` inside it.")
+
+code, _ = git_as_hacker("rev-parse", "--git-dir")
+if code != 0:
+    fail(f"{REPO} is not a git repository yet. Did you run `git init` inside it?")
+
+code, head = git_as_hacker("rev-parse", "--verify", "HEAD")
+if code != 0:
+    fail("The repository has no commits yet. Stage a file with `git add`, then `git commit`.")
+print(f"{GREEN}[+] Found a commit: {head[:12]}{RESET}")
+
+code, files = git_as_hacker("ls-tree", "-r", "--name-only", "HEAD")
+if WANTED_FILE not in files.splitlines():
+    fail(f"Your latest commit does not contain {WANTED_FILE}. "
+         f"(Remember: a file must be added with `git add` before you commit.)")
+print(f"{GREEN}[+] {WANTED_FILE} is in the latest commit{RESET}")
+
+code, author = git_as_hacker("log", "-1", "--format=%an <%ae>")
+print(f"{CYAN}[*] The latest commit says it was written by: {author}{RESET}")
+if not author.startswith(WANTED_AUTHOR + " <"):
+    fail(f"The author should be exactly \"{WANTED_AUTHOR}\". Re-read the lesson on "
+         f"`git config` and `git commit --amend --reset-author`.")
+
+print(f"{GREEN}[+] Git happily believed you are {WANTED_AUTHOR}. Nobody checked!{RESET}")
+print(f"{GREEN}[+] Here is your flag:{RESET}")
+with open("/flag") as f:
+    print(f.read().strip())

@@ -1,0 +1,12 @@
+name: "Git Forensics: Secrets in History"
+challenges:
+  - id: first-commit
+    name: Who Wrote This?
+  - id: time-travel
+    name: Time Travel
+  - id: needle-in-history
+    name: Needle in the History
+  - id: lost-branch
+    name: The Lost Branch
+  - id: exposed-dot-git
+    name: The Exposed .git Folder

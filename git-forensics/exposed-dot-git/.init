@@ -1,0 +1,71 @@
+#!/bin/bash
+# Setup for "The Exposed .git Folder". Runs as root when the challenge starts.
+# Builds a small website in $SITE whose .git folder was deployed along with it.
+# A secret config file containing the flag was committed and later deleted.
+#
+# The site directory belongs to a separate "gitsite" user and is NOT readable
+# by the player directly: the only way in is over HTTP via /challenge/server.
+set -e
+
+FLAG_FILE="${FLAG_FILE:-/flag}"
+SITE="${SITE:-/opt/gitsite/www}"
+SITE_USER="${SITE_USER:-gitsite}"
+FLAG="$(cat "$FLAG_FILE")"
+
+id -u "$SITE_USER" >/dev/null 2>&1 || useradd -r -M -s /usr/sbin/nologin "$SITE_USER"
+
+rm -rf "$SITE"
+mkdir -p "$SITE"
+cd "$SITE"
+git init -q -b main
+export GIT_AUTHOR_NAME="Casey Morgan" GIT_AUTHOR_EMAIL="casey@forkfinder.example"
+export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
+
+cat > index.html <<'EOF'
+<!DOCTYPE html>
+<html>
+<head><title>ForkFinder - Campus Food Reviews</title><link rel="stylesheet" href="style.css"></head>
+<body>
+  <h1>ForkFinder</h1>
+  <p>Honest reviews of every dining hall on campus.</p>
+  <p><a href="reviews.html">Read the reviews</a></p>
+</body>
+</html>
+EOF
+echo 'body { font-family: sans-serif; max-width: 40em; margin: auto; }' > style.css
+git add -A && git commit -q -m "Launch ForkFinder"
+
+cat > reviews.html <<'EOF'
+<!DOCTYPE html>
+<html>
+<head><title>Reviews - ForkFinder</title><link rel="stylesheet" href="style.css"></head>
+<body>
+  <h1>Reviews</h1>
+  <ul>
+    <li>Dining Hall A: 4/5. Great pizza, long lines.</li>
+    <li>Dining Hall B: 3/5. The salad bar is fine.</li>
+  </ul>
+</body>
+</html>
+EOF
+git add -A && git commit -q -m "Add reviews page"
+
+mkdir -p admin
+cat > admin/config.php <<EOF
+<?php
+// Admin dashboard settings
+\$db_user = "forkfinder_admin";
+\$db_pass = "$FLAG";
+EOF
+git add -A && git commit -q -m "Add admin dashboard config"
+
+git rm -q -r admin
+echo "admin/" > .gitignore
+git add -A && git commit -q -m "Remove admin folder from the public site"
+
+sed -i 's/3\/5. The salad bar is fine./3\/5. The salad bar is fine. Try the soup!/' reviews.html
+git add -A && git commit -q -m "Update reviews"
+
+# Only the web server's user may read the site; the player must go through HTTP.
+chown -R "$SITE_USER:$SITE_USER" "$(dirname "$SITE")"
+chmod 700 "$(dirname "$SITE")"
