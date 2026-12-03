@@ -1,0 +1,23 @@
+import os
+import pwd
+import sys
+
+SITE = "/opt/gitsite/www"
+SITE_USER = "gitsite"
+PORT = "8080"
+
+user = pwd.getpwnam(SITE_USER)
+os.setgroups([])
+os.setresgid(user.pw_gid, user.pw_gid, user.pw_gid)
+os.setresuid(user.pw_uid, user.pw_uid, user.pw_uid)
+
+print(f"[*] Serving ForkFinder at http://127.0.0.1:{PORT}/")
+print("[*] Leave this running. Open a second terminal to explore the site.")
+print("[*] Press Ctrl+C to stop the server.", flush=True)
+
+os.execv(sys.executable, [
+    sys.executable, "-I", "-m", "http.server",
+    "--bind", "127.0.0.1",
+    "--directory", SITE,
+    PORT,
+])

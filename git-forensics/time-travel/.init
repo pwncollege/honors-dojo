@@ -1,0 +1,66 @@
+#!/bin/bash
+# Setup for "Time Travel". Runs as root when the challenge starts.
+# Builds /challenge/repo: a small project whose notes.txt once held the flag,
+# before a later commit overwrote it.
+set -e
+
+FLAG_FILE="${FLAG_FILE:-/flag}"
+REPO="${REPO:-/challenge/repo}"
+FLAG="$(cat "$FLAG_FILE")"
+
+rm -rf "$REPO"
+mkdir -p "$REPO"
+cd "$REPO"
+git init -q -b main
+
+# Each commit gets a fixed, believable timestamp so `git log` reads like a real project.
+DAY=0
+commit() {
+    DAY=$((DAY + 1))
+    local when="2026-09-$(printf '%02d' "$DAY")T14:$(printf '%02d' $((DAY * 2))):00"
+    git add -A
+    GIT_AUTHOR_NAME="$1" GIT_AUTHOR_EMAIL="$2" \
+    GIT_COMMITTER_NAME="$1" GIT_COMMITTER_EMAIL="$2" \
+    GIT_AUTHOR_DATE="$when" GIT_COMMITTER_DATE="$when" \
+        git commit -q -m "$3"
+}
+SAM="Sam Rivera"; SAM_E="sam@devilbakery.example"
+ALEX="Alex Chen";  ALEX_E="alex@devilbakery.example"
+
+cat > README.md <<'EOF'
+# Sun Devil Bakery
+
+Recipes and notes for the bakery website.
+EOF
+commit "$SAM" "$SAM_E" "Initial commit"
+
+mkdir recipes
+printf 'Chocolate Chip Cookies\n\n- 2 cups flour\n- 1 cup butter\n- 1 cup chocolate chips\n' > recipes/cookies.md
+commit "$SAM" "$SAM_E" "Add cookie recipe"
+
+printf 'Banana Bread\n\n- 3 ripe bananas\n- 2 cups flour\n- 1/2 cup sugar\n' > recipes/banana-bread.md
+commit "$ALEX" "$ALEX_E" "Add banana bread recipe"
+
+cat > notes.txt <<EOF
+Personal notes - DO NOT COMMIT
+Admin panel password: $FLAG
+EOF
+commit "$ALEX" "$ALEX_E" "Add my notes"
+
+echo "Nothing to see here :)" > notes.txt
+commit "$ALEX" "$ALEX_E" "Clean up notes"
+
+printf '\n- 1 tsp vanilla\n' >> recipes/cookies.md
+commit "$SAM" "$SAM_E" "Cookies need vanilla"
+
+printf 'Cinnamon Rolls\n\n- 4 cups flour\n- 2 tbsp cinnamon\n- 1 cup brown sugar\n' > recipes/cinnamon-rolls.md
+commit "$SAM" "$SAM_E" "Add cinnamon rolls"
+
+printf '\nOpen 7am - 3pm, Tuesday to Sunday.\n' >> README.md
+commit "$ALEX" "$ALEX_E" "Add opening hours to README"
+
+sed -i 's/1\/2 cup sugar/3\/4 cup sugar/' recipes/banana-bread.md
+commit "$SAM" "$SAM_E" "More sugar in banana bread"
+
+# The player owns the repo so they can check out old commits freely.
+chown -R hacker:hacker "$REPO"

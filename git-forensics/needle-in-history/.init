@@ -1,0 +1,85 @@
+#!/bin/bash
+# Setup for "Needle in the History". Runs as root when the challenge starts.
+# Builds /challenge/repo: a project with ~100 commits from several developers.
+# Somewhere in the middle, a production .env file containing the flag was
+# committed under a boring commit message and deleted shortly afterwards.
+set -e
+
+FLAG_FILE="${FLAG_FILE:-/flag}"
+REPO="${REPO:-/challenge/repo}"
+FLAG="$(cat "$FLAG_FILE")"
+RANDOM=365   # fixed seed: every player gets the same history shape
+
+rm -rf "$REPO"
+mkdir -p "$REPO"
+cd "$REPO"
+git init -q -b main
+
+NAMES=("Priya Patel" "Marcus Johnson" "Elena Garcia" "Tom Nguyen" "Aisha Bello")
+EMAILS=("priya@pitchfork.example" "marcus@pitchfork.example" "elena@pitchfork.example" "tom@pitchfork.example" "aisha@pitchfork.example")
+MESSAGES=(
+    "Fix typo" "Refactor helper functions" "Add unit tests" "Update docs"
+    "Fix off-by-one error" "Improve logging" "Bump version" "Clean up imports"
+    "Handle empty input" "Speed up search" "Fix password reset flow"
+    "Add TODO comments" "Rename variables for clarity" "Fix flaky test"
+    "Update config" "Tweak styles" "Minor fixes" "Address review comments"
+)
+FILES=(src/app.py src/db.py src/auth.py src/search.py src/utils.py tests/test_app.py tests/test_auth.py docs/README.md docs/SETUP.md static/style.css)
+
+N=0
+START=1767603600   # 2026-01-05 09:00 UTC
+commit() {  # commit "message" [author-index]
+    N=$((N + 1))
+    local i="${2:-$((RANDOM % ${#NAMES[@]}))}"
+    local when="$((START + N * 19 * 3600)) +0000"
+    git add -A
+    GIT_AUTHOR_NAME="${NAMES[$i]}" GIT_AUTHOR_EMAIL="${EMAILS[$i]}" \
+    GIT_COMMITTER_NAME="${NAMES[$i]}" GIT_COMMITTER_EMAIL="${EMAILS[$i]}" \
+    GIT_AUTHOR_DATE="$when" GIT_COMMITTER_DATE="$when" \
+        git commit -q -m "$1"
+}
+
+random_edit() {
+    local f="${FILES[$((RANDOM % ${#FILES[@]}))]}"
+    mkdir -p "$(dirname "$f")"
+    echo "# change $N.$RANDOM" >> "$f"
+    commit "${MESSAGES[$((RANDOM % ${#MESSAGES[@]}))]}"
+}
+
+# --- The project's starting point -------------------------------------------
+mkdir -p src tests docs static config
+for f in "${FILES[@]}"; do echo "# $f" > "$f"; done
+cat > config/example.env <<'EOF'
+# Copy this file to .env.production and fill in real values.
+DB_HOST=localhost
+DB_USER=pitchfork
+DB_PASSWORD=changeme
+STRIPE_KEY=sk_test_xxxxxxxxxxxxxxxx
+EOF
+commit "Initial commit: Pitchfork Tracker" 0
+
+for _ in $(seq 1 60); do random_edit; done
+
+# --- The leak ---------------------------------------------------------------
+cat > config/.env.production <<EOF
+DB_HOST=db.internal.pitchfork.example
+DB_USER=pitchfork_prod
+DB_PASSWORD=$FLAG
+STRIPE_KEY=sk_live_$(head -c 18 /dev/urandom | base64 | tr -dc 'A-Za-z0-9')
+EOF
+echo "deploy: ./deploy.sh --env config/.env.production" >> docs/SETUP.md
+commit "Update deployment docs" 3
+
+for _ in $(seq 1 2); do random_edit; done
+
+# --- The "fix" --------------------------------------------------------------
+git rm -q config/.env.production
+echo "config/.env.production" > .gitignore
+commit "Tidy up config folder" 3
+
+for _ in $(seq 1 40); do random_edit; done
+
+# Pack the objects like a real, older repository would be.
+git gc -q
+
+chown -R hacker:hacker "$REPO"
